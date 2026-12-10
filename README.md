@@ -17,7 +17,7 @@ The evaluation compares detections and crossing events against manually labelled
 
 ## Phase 1 — Recorded video detection
 
-The baseline uses YOLO11n on the CPU to detect people, bicycles, cars, motorcycles, buses and trucks. [Ultralytics YOLO11 documentation](https://docs.ultralytics.com/models/yolo11/)
+The recorded-video pipeline runs two YOLO11n models on each frame. One detects people, bicycles, cars, motorcycles, buses and trucks. The other locates number plates, and FastPlateOCR reads the registration from the original frame. Inference runs locally on the CPU. [Ultralytics YOLO11 documentation](https://docs.ultralytics.com/models/yolo11/) · [Plate detector model card](https://huggingface.co/morsetechlab/yolov11-license-plate-detection) · [FastPlateOCR documentation](https://ankandrew.github.io/fast-plate-ocr/latest/reference/inference/inference_class/)
 
 Start with a short constant-frame-rate recording, such as a 15–30 second clip with both people and vehicles in view.
 
@@ -29,19 +29,23 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Save a recording as `videos/gate.mp4` or pass its existing path.
+Save a recording as `videos/Gate.mp4` or pass its existing path.
 
 ```sh
-python detect_video.py videos/gate.mp4
+python detect_video.py videos/Gate.mp4
 ```
 
-The detector downloads the model weights if `yolo11n.pt` is missing. Results for this command are saved in `runs/gate/`.
+On the first run, missing YOLO weights are downloaded into the project directory and OCR weights into the FastPlateOCR cache. This command saves two files in `runs/Gate-combined/`.
 
-- `annotated.mp4` shows the predicted boxes, class names and confidence scores.
-- `detections.csv` has one row per detection with a zero-based frame index, estimated video time in seconds, class, confidence and bounding box in source-pixel coordinates. Video time is calculated from the nominal frame rate.
+- `annotated.mp4` shows both models' boxes and any recognized registration numbers on the same frames.
+- `detections.csv` has one row per detection from either model, with the zero-based frame index, estimated video time, class, detection confidence and bounding box in source pixels. Plate rows also include the registration number, OCR confidence, and estimated region with its confidence when available. The plate fields are blank on other rows. Video time is in seconds from the start of the recording, calculated from the nominal frame rate.
+
+`--confidence` applies to both YOLO models. `--ocr-confidence` sets the minimum score for each registration character and defaults to `0.80`. Plate detections below the OCR threshold have a blank registration. For accepted registrations, the CSV includes an estimated region if the model identifies one with a score of at least `0.90`.
 
 For the first thesis check, watch the annotated clip and manually label people and vehicles in a few frames. Compare those labels against the matching CSV rows and record missed objects and false detections. Use a new output directory to compare a different confidence threshold on the same clip.
 
 ```sh
-python detect_video.py videos/gate.mp4 --confidence 0.40 --output-dir runs/gate-conf-040
+python detect_video.py videos/Gate.mp4 --confidence 0.40 --output-dir runs/Gate-conf-040
 ```
+
+For standalone evaluation, `python detect_video.py videos/Gate.mp4 --no-plates` runs the people and vehicle detector and writes to `runs/Gate/`. `python detect_plates.py videos/Gate.mp4` runs plate detection and OCR and writes to `runs/Gate-plates/`.
