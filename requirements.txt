@@ -1,6 +1,7 @@
-opencv-python==4.12.0.88
 opencv-python-headless==4.12.0.88
 ultralytics==8.3.228
-onnx==1.21.0
-onnxruntime==1.32.0
+lap==0.5.12
+onnx==1.19.1
+onnxruntime==1.19.2
 fast-plate-ocr==1.1.0
+certifi

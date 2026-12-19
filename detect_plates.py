@@ -1,6 +1,8 @@
 import argparse
 import hashlib
 import math
+import os
+import ssl
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import copyfileobj
@@ -54,8 +56,13 @@ def get_weights() -> Path:
 
 class PlateDetector:
     def __init__(self, confidence: float, ocr_confidence: float) -> None:
+        import certifi
         from fast_plate_ocr import LicensePlateRecognizer
         from ultralytics import YOLO
+
+        # Both model downloads use urllib. Some macOS Python installs lack a CA bundle.
+        if ssl.get_default_verify_paths().cafile is None:
+            os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
         self.confidence = confidence
         self.ocr_confidence = ocr_confidence
