@@ -3,6 +3,8 @@ import math
 from collections import Counter
 from dataclasses import dataclass, field
 
+from car_details import CarDetails
+
 
 DEFAULT_GATE = (0.15, 0.65, 0.90, 0.65)  # Normalized endpoints across Cars.mp4
 VEHICLES = {"bicycle", "car", "motorcycle", "bus", "truck"}
@@ -14,6 +16,7 @@ class Track:
     last_seen: int = 0
     side: int = 0
     plates: Counter = field(default_factory=Counter)
+    details: CarDetails = CarDetails()
 
 
 class Gate:
@@ -37,6 +40,11 @@ class Gate:
         self.events = []
         self.counts = Counter()
 
+    def get_track(self, track_id, frame):
+        if track_id not in self.tracks or frame - self.tracks[track_id].last_seen > 30:
+            self.tracks[track_id] = Track(last_seen=frame)
+        return self.tracks[track_id]
+
     def update(self, frame, objects, plates):
         # Match ByteTrack's 30-frame lost-track buffer.
         self.tracks = {k: t for k, t in self.tracks.items() if frame - t.last_seen <= 30}
@@ -44,9 +52,7 @@ class Gate:
         for track_id, label, x1, y1, x2, y2 in objects:
             if label != "person" and label not in VEHICLES:
                 continue
-            if track_id not in self.tracks:
-                self.tracks[track_id] = Track()
-            track = self.tracks[track_id]
+            track = self.get_track(track_id, frame)
             track.last_seen = frame
             if label in VEHICLES:
                 vehicles.append((track, x1, y1, x2, y2))
@@ -81,10 +87,12 @@ class Gate:
         # Later frames often give a clearer plate than the crossing frame.
         with path.open("w", encoding="utf-8", newline="") as file:
             writer = csv.writer(file)
-            writer.writerow(["frame_index", "time_s", "camera_id", "track_id", "class", "event", "plate_number"])
+            writer.writerow(["frame_index", "time_s", "camera_id", "track_id", "class", "event",
+                             "plate_number", *CarDetails._fields])
             for frame, track_id, label, direction, track in self.events:
                 number = track.plates.most_common(1)[0][0] if label in VEHICLES and track.plates else ""
-                writer.writerow([frame, f"{frame / fps:.6f}", CAMERA_ID, track_id, label, direction, number])
+                car = track.details if label == "car" else CarDetails()
+                writer.writerow([frame, f"{frame / fps:.6f}", CAMERA_ID, track_id, label, direction, number, *car])
 
     def draw_lines(self, image):
         import cv2

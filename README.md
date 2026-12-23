@@ -43,6 +43,8 @@ On the first run, missing YOLO weights are downloaded into the project directory
 
 The CSV’s `track_id` matches the ID shown in the video. It is blank for plate rows and any detections awaiting confirmation. IDs are local to one video run. An object can get a new ID after leaving the frame or being hidden for too long.
 
+For tracked cars, the video and both CSVs show estimated paint color, make and model, and a model score (`car_color`, `car_model`, `model_confidence`). The first usable view is reused for that track. Small cars may have blank fields. Shadows and reflections can affect color. The [European dashcam classifier by rdo1](https://huggingface.co/rdo1/euro-dashcam-vehicle-classifier-117) covers 117 models and downloads once into `.vehicle-models/` (107 MiB, CC BY-NC 4.0, noncommercial use). Treat low scores as uncertain.
+
 `--confidence` applies to both YOLO models. `--ocr-confidence` sets the minimum score for each registration character and defaults to `0.80`. Plate detections below the OCR threshold have a blank registration. For accepted registrations, the CSV includes an estimated region if the model identifies one with a score of at least `0.90`.
 
 ## Gate placement

@@ -1,4 +1,5 @@
 /.venv/
+/.vehicle-models/
 /videos/
 /runs/
 __pycache__/

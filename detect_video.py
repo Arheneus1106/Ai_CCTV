@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from car_details import CarDetails, identify_car
 from detect_plates import DEFAULT_OCR_CONFIDENCE, PlateDetector, add_ocr_confidence_argument
 from entry_exit import DEFAULT_GATE, Gate
 
@@ -43,7 +44,7 @@ def process_video(
 
     output.parent.mkdir(parents=True, exist_ok=True)
     csv_name = "detections.csv" if detect_objects else "plates.csv"
-    track_columns = ["track_id"] if detect_objects else []
+    track_columns = ["track_id", *CarDetails._fields] if detect_objects else []
     empty_track_fields = [""] * len(track_columns)
     plate_columns = PLATE_COLUMNS if plate_detector is not None else []
     empty_plate_fields = [""] * len(plate_columns)
@@ -99,16 +100,30 @@ def process_video(
                         frame, persist=True, tracker="bytetrack.yaml",
                         conf=confidence, imgsz=640, device="cpu", verbose=False,
                     )
-                    # Both models have seen the original frame. Draw the gate under their labels.
+                    # Keep car crops free of gate lines and labels.
+                    annotated = frame.copy()
                     crossings.draw_lines(annotated)
+                    annotator = Annotator(annotated)
                     for result in results:
-                        annotated = result.plot(img=annotated, color_mode="instance", conf=False)
                         # YOLO omits the ID column when no tracks are confirmed.
                         for x1, y1, x2, y2, *track_id, score, class_id in result.boxes.data.tolist():
                             label = result.names[int(class_id)]
                             object_id = int(track_id[0]) if track_id else None
+                            car = CarDetails()
+                            caption = label
                             if object_id is not None:
                                 objects.append((object_id, label, x1, y1, x2, y2))
+                                caption = f"id:{object_id} {label}"
+                                if label == "car":
+                                    track = crossings.get_track(object_id, frame_index)
+                                    if not track.details.car_color:
+                                        track.details = identify_car(frame[int(y1):int(y2), int(x1):int(x2)])
+                                    car = track.details
+                                    if car.car_color:
+                                        caption = (f"#{object_id} {car.car_color} {car.car_model} "
+                                                   f"{car.model_confidence:.0%}")
+                            annotator.box_label((x1, y1, x2, y2), caption,
+                                                color=colors(object_id or int(class_id), True))
                             detections.writerow(
                                 [
                                     frame_index,
@@ -120,10 +135,12 @@ def process_video(
                                     round(x2, 2),
                                     round(y2, 2),
                                     object_id,
+                                    *car,
                                     *empty_plate_fields,
                                 ]
                             )
                             detection_count += 1
+                    annotated = annotator.result()
 
                 if plates:
                     annotator = Annotator(annotated)
